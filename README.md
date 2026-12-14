@@ -6,8 +6,8 @@ Sistema de gestión para una plataforma de streaming multimedia desarrollado en 
 
 * **Institución:** Universidad Internacional del Ecuador (UIDE)
 * **Carrera:** Ingeniería en Sistemas de la Información
-* **Asignatura:** Programación Orientada a Objetos (Proyecto Final — Unidades 1 a 4)
-* **Autor / Grupo:** Daniel Villanueva
+* **Asignatura:** Programación Orientada a Objetos - Proyecto Final — Unidades 1 a 4
+* **Autor:** Daniel Villanueva
 * **Fecha:** 13 de diciembre de 2026
 * **Objetivo del programa:** Administrar de forma integral una plataforma de streaming multimedia con doble enfoque (experiencia de usuario/suscriptor con control parental y analítica de gestión para administrador), exponiendo servicios web concurrentes en JSON y validando su integridad mediante pruebas unitarias, de integración y de aceptación.
 
