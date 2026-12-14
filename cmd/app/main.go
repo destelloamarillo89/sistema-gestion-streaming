@@ -3,19 +3,21 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/destelloamarillo89/sistema-gestion-streaming/internal/analitica"
+	"github.com/destelloamarillo89/sistema-gestion-streaming/internal/api"
 	"github.com/destelloamarillo89/sistema-gestion-streaming/internal/catalogo"
 	"github.com/destelloamarillo89/sistema-gestion-streaming/internal/suscripciones"
 	"github.com/destelloamarillo89/sistema-gestion-streaming/internal/usuarios"
 )
 
-// estadoApp mantiene las colecciones inmutables de la sesión actual en memoria.
 type estadoApp struct {
 	usuarioActual *usuarios.Usuario
 	perfilActivo  *usuarios.Perfil
@@ -26,11 +28,19 @@ type estadoApp struct {
 }
 
 func main() {
-	reader := bufio.NewReader(os.Stdin)
-	ahora := time.Now().UTC()
+	modoWeb := flag.Bool("serve", false, "Inicia el servidor web JSON en :8080")
+	puerto := flag.String("addr", ":8080", "Dirección de escucha del servidor web")
+	flag.Parse()
 
+	ahora := time.Now().UTC()
 	estado := inicializarEstadoBase(ahora)
 
+	if *modoWeb {
+		iniciarServidorWeb(*puerto, estado)
+		return
+	}
+
+	reader := bufio.NewReader(os.Stdin)
 	fmt.Println("=== SISTEMA DE GESTIÓN DE STREAMING (GOLANG + FP/POO) ===")
 
 	for {
@@ -46,12 +56,24 @@ func main() {
 			estado = flujoSuscripcionYFacturacion(reader, estado, ahora)
 		case "4":
 			estado = flujoAnaliticaYReportes(reader, estado, ahora)
+		case "5":
+			iniciarServidorWeb(*puerto, estado)
+			return
 		case "0":
 			fmt.Println("Saliendo del sistema. ¡Hasta luego!")
 			return
 		default:
 			fmt.Println("Opción no válida, intenta de nuevo.")
 		}
+	}
+}
+
+func iniciarServidorWeb(addr string, estado estadoApp) {
+	srv := api.NuevoServidor(estado.catalogo, estado.planes, func() time.Time { return time.Now().UTC() })
+	fmt.Printf("Servidor web JSON escuchando en http://localhost%s ...\n", addr)
+	fmt.Println("Endpoints disponibles: /health, /api/usuarios, /api/usuarios/perfiles, /api/catalogo, /api/catalogo/{id}, /api/suscripciones, /api/suscripciones/renovar, /api/reproducciones, /api/analitica/mi-lista, /api/analitica/reportes")
+	if err := http.ListenAndServe(addr, srv.Router()); err != nil {
+		fmt.Println("Error al iniciar servidor web:", err)
 	}
 }
 
@@ -101,6 +123,7 @@ func mostrarMenuPrincipal(estado estadoApp) {
 	fmt.Println("2. Catálogo, Búsqueda y Filtros")
 	fmt.Println("3. Suscripciones y Facturación")
 	fmt.Println("4. Reproducción, Mi Lista, Calificaciones y Reportes")
+	fmt.Println("5. Iniciar Servidor Web JSON (:8080)")
 	fmt.Println("0. Salir")
 }
 
@@ -145,7 +168,6 @@ func flujoUsuarioYPerfiles(reader *bufio.Reader, estado estadoApp) estadoApp {
 			return estado
 		}
 
-		// Validamos límite de perfiles según el plan si ya tiene suscripción.
 		if estado.suscripcion != nil && len(estado.usuarioActual.Perfiles()) >= estado.suscripcion.Plan().MaxPerfiles() {
 			fmt.Printf("Límite de perfiles alcanzado para el plan %s (máx: %d).\n",
 				estado.suscripcion.Plan().Nombre(), estado.suscripcion.Plan().MaxPerfiles())
@@ -222,7 +244,6 @@ func flujoCatalogoYFiltros(reader *bufio.Reader, estado estadoApp) {
 
 	case "c":
 		id := leerTexto(reader, "Ingresa el ID del contenido: ")
-		// Usamos mo.Option para manejar ausencia de forma explícita sin punteros nil.
 		op := estado.catalogo.BuscarPorID(id)
 		if op.IsAbsent() {
 			fmt.Println("No se encontró ningún contenido con ese ID.")
@@ -326,7 +347,6 @@ func flujoAnaliticaYReportes(reader *bufio.Reader, estado estadoApp, ahora time.
 		}
 		item := todos[idx]
 
-		// Validamos restricción de edad del perfil activo antes de reproducir.
 		if item.EdadMinima() > estado.perfilActivo.EdadMaxima() {
 			fmt.Printf("Acceso bloqueado: '%s' requiere edad mínima %d+ y tu perfil permite hasta %d.\n",
 				item.Titulo(), item.EdadMinima(), estado.perfilActivo.EdadMaxima())
